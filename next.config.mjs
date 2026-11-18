@@ -22,7 +22,9 @@ const nextConfig = {
       "font-src 'self' https://fonts.gstatic.com data:",
       "img-src 'self' data: blob: https://frdiafkdjeaslhwlvfxa.supabase.co https://www.google.com https://maps.googleapis.com https://www.google-analytics.com https://*.googleusercontent.com https://obs.line-scdn.net",
       "connect-src 'self' https://frdiafkdjeaslhwlvfxa.supabase.co wss://frdiafkdjeaslhwlvfxa.supabase.co https://komoju.com https://*.komoju.com https://api.line.me https://www.google-analytics.com",
-      "frame-src 'self' https://komoju.com https://*.komoju.com https://www.google.com https://liff.line.me",
+      "frame-src 'self' https://komoju.com https://*.komoju.com https://www.google.com https://liff.line.me https://www.youtube-nocookie.com https://www.youtube.com",
+      // 紹介コンテンツの動画（Supabase Storage 上の動画ファイル）
+      "media-src 'self' https://frdiafkdjeaslhwlvfxa.supabase.co",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self' https://komoju.com",

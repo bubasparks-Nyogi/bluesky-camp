@@ -36,8 +36,9 @@ const GROUPS: NavGroup[] = [
   {
     label: 'コンテンツ',
     items: [
-      { href: '/admin/photos',  label: '📸 写真管理' },
-      { href: '/admin/faqs',    label: '❓ FAQ管理' },
+      { href: '/admin/photos',   label: '📸 写真管理' },
+      { href: '/admin/showcase', label: '🗺️ 紹介コンテンツ' },
+      { href: '/admin/faqs',     label: '❓ FAQ管理' },
       { href: '/admin/reviews', label: '⭐ レビュー管理' },
       { href: '/admin/posts',   label: '📝 投稿管理' },
     ],

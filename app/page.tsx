@@ -5,6 +5,7 @@ import Hero            from '@/components/home/Hero'
 import Experience      from '@/components/home/Experience'
 import Facilities      from '@/components/home/Facilities'
 import MenuSection     from '@/components/home/MenuSection'
+import ShowcaseSection from '@/components/home/ShowcaseSection'
 import Plan            from '@/components/home/Plan'
 import Rules           from '@/components/home/Rules'
 import BookingCalendar from '@/components/home/BookingCalendar'
@@ -38,13 +39,21 @@ async function getMenuItems() {
   return data ?? []
 }
 
+async function getShowcaseItems() {
+  const { data } = await supabaseAdmin
+    .from('showcase_items').select('id, category, title, description, image_urls, video_url')
+    .eq('is_published', true).order('category').order('sort_order').order('created_at')
+  return data ?? []
+}
+
 export default async function HomePage() {
-  const [heroPhotos, facilityPhotos, faqs, settings, menuItems] = await Promise.all([
+  const [heroPhotos, facilityPhotos, faqs, settings, menuItems, showcaseItems] = await Promise.all([
     getPhotos('hero'),
     getPhotos('facilities'),
     getFaqs(),
     fetchSiteSettings().catch(() => null),
     getMenuItems(),
+    getShowcaseItems(),
   ])
 
   return (
@@ -54,6 +63,7 @@ export default async function HomePage() {
       <Experience />
       <Facilities photos={facilityPhotos} />
       <MenuSection items={menuItems} />
+      <ShowcaseSection items={showcaseItems} />
       <Plan />
       <Rules />
       <section id="booking" className="py-20 px-4 bg-warm-100">

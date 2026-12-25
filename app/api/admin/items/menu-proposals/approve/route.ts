@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
 import { menuProposalSchema } from '@/lib/ai/parseMenuProposals'
 import { computeDishCost } from '@/lib/items/cost'
+import { decideProposal } from '@/lib/nyogi/menuProposalsStore'
 
 // AIメニュー提案を承認して、料理品目＋レシピとして登録する。
 // 承認＝メニュー掲載の意図とみなし、on_menu_display=true で登録する
@@ -20,6 +21,8 @@ export async function POST(req: NextRequest) {
   if (!parsed.success)
     return NextResponse.json({ error: '提案の形式が不正です' }, { status: 400 })
   const proposal = parsed.data
+  // 承認待ち提案（menu_proposals）からの承認なら、登録後に状態も更新する
+  const proposalId = (body as { proposalId?: unknown })?.proposalId
 
   // 食材IDが実在し、有効な食材であることを確認する
   const ingredientIds = Array.from(new Set(proposal.ingredients.map(i => i.itemId)))
@@ -72,6 +75,13 @@ export async function POST(req: NextRequest) {
     // レシピ登録に失敗したら料理品目も取り消す
     await supabaseAdmin.from('items').delete().eq('id', dish.id)
     return NextResponse.json({ error: `レシピ登録に失敗しました: ${compErr.message}` }, { status: 500 })
+  }
+
+  if (typeof proposalId === 'string' && proposalId) {
+    // 状態更新に失敗しても登録自体は成功扱い（承認待ち一覧に残るだけ。却下で消せる）
+    const decided = await decideProposal(proposalId, 'approved', dish.id)
+    if (!decided.ok)
+      console.warn('[menu-proposals/approve] status update failed:', decided.error)
   }
 
   return NextResponse.json({ item: dish }, { status: 201 })

@@ -16,6 +16,7 @@ import ReviewSection    from '@/components/home/ReviewSection'
 import NewsSection from '@/components/home/NewsSection'
 import { supabaseAdmin } from '@/lib/supabase'
 import { fetchSiteSettings } from '@/lib/site-settings'
+import { effectiveDisplayStatus, type ComponentStock } from '@/lib/items/displayStatus'
 
 async function getPhotos(section: 'hero' | 'facilities') {
   const { data } = await supabaseAdmin
@@ -33,10 +34,53 @@ async function getFaqs() {
 
 async function getMenuItems() {
   const { data } = await supabaseAdmin
-    .from('items').select('id, name, category, unit, sale_price, display_status')
+    .from('items')
+    .select('id, name, category, unit, sale_price, display_status, track_inventory, current_quantity')
     .eq('is_active', true).eq('on_menu_display', true)
     .order('category').order('sort_order').order('name')
-  return data ?? []
+  const items = data ?? []
+
+  // 料理（dish）はレシピ構成食材の在庫で売り切れを判定する
+  const dishIds = items.filter(it => it.category === 'dish').map(it => it.id)
+  const componentsByDish = new Map<string, ComponentStock[]>()
+  if (dishIds.length > 0) {
+    const { data: comps } = await supabaseAdmin
+      .from('item_components').select('parent_item_id, component_item_id, quantity')
+      .in('parent_item_id', dishIds)
+    const componentIds = Array.from(new Set((comps ?? []).map(c => c.component_item_id)))
+    const stockById = new Map<string, { trackInventory: boolean; currentQuantity: number | null }>()
+    if (componentIds.length > 0) {
+      const { data: compItems } = await supabaseAdmin
+        .from('items').select('id, track_inventory, current_quantity').in('id', componentIds)
+      for (const ci of compItems ?? [])
+        stockById.set(ci.id, {
+          trackInventory: Boolean(ci.track_inventory),
+          currentQuantity: ci.current_quantity,
+        })
+    }
+    for (const c of comps ?? []) {
+      const stock = stockById.get(c.component_item_id)
+      if (!stock) continue
+      const arr = componentsByDish.get(c.parent_item_id) ?? []
+      arr.push({ ...stock, requiredQuantity: Number(c.quantity) })
+      componentsByDish.set(c.parent_item_id, arr)
+    }
+  }
+
+  // 在庫ゼロの品目は表示時に自動で「売り切れ」にする（display_status は書き換えない）
+  return items.map(it => ({
+    id: it.id,
+    name: it.name,
+    category: it.category,
+    unit: it.unit,
+    sale_price: it.sale_price,
+    display_status: effectiveDisplayStatus({
+      displayStatus: it.display_status,
+      trackInventory: Boolean(it.track_inventory),
+      currentQuantity: it.current_quantity,
+      components: componentsByDish.get(it.id),
+    }),
+  }))
 }
 
 async function getShowcaseItems() {

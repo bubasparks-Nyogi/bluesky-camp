@@ -4,6 +4,7 @@ import { createSupabaseServerClient } from '@/lib/supabase-server'
 import { buildExpenseEntry, buildExpenseEntryFromLines } from '@/lib/accounting/ocrReceipt'
 import { validateEntry } from '@/lib/accounting/validateEntry'
 import { normalizeTaxRate, taxFromIncluded } from '@/lib/tax'
+import { selectMenuDisplayTargets } from '@/lib/items/menuDisplay'
 
 interface PurchaseLineBody {
   itemId?: string | null
@@ -114,11 +115,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `明細保存失敗: ${plErr.message}` }, { status: 500 })
     }
 
-    // 商品マスタ紐付け行は在庫加算（track_inventory=true のみ）
+    // 商品マスタ紐付け行は在庫加算（track_inventory=true のみ）と
+    // ホームメニュー掲載の自動ON（紐付いた品目すべて）を行う
     const linkedItemIds = Array.from(new Set((plInserted ?? []).map(p => p.item_id).filter(Boolean))) as string[]
+    let menuDisplayUpdated = 0
     if (linkedItemIds.length > 0) {
       const { data: itemMasters } = await supabaseAdmin
-        .from('items').select('id, current_quantity, track_inventory').in('id', linkedItemIds)
+        .from('items').select('id, current_quantity, track_inventory, on_menu_display').in('id', linkedItemIds)
       const stockMap = new Map<string, { qty: number; track: boolean }>()
       for (const im of itemMasters ?? [])
         stockMap.set(im.id as string, { qty: Number(im.current_quantity ?? 0), track: Boolean(im.track_inventory) })
@@ -136,9 +139,29 @@ export async function POST(req: NextRequest) {
         await supabaseAdmin.from('items').update({ current_quantity: next }).eq('id', p.item_id)
         stockMap.set(p.item_id as string, { qty: next, track: master.track })
       }
+
+      // 仕入れた品物は自動でホームメニュー掲載にする。
+      // 掲載フラグの更新に失敗しても経費計上自体は成功扱いにする
+      // （仕訳・明細・在庫は確定済みで、掲載は管理画面から手動でも直せるため）。
+      // is_active は変更しないので、無効化された品目は掲載されない。
+      const menuTargets = selectMenuDisplayTargets(
+        linkedItemIds,
+        (itemMasters ?? []).map(im => ({
+          id: im.id as string,
+          onMenuDisplay: im.on_menu_display as boolean | null,
+        })),
+      )
+      if (menuTargets.length > 0) {
+        const { error: menuErr } = await supabaseAdmin
+          .from('items').update({ on_menu_display: true }).in('id', menuTargets)
+        if (!menuErr) menuDisplayUpdated = menuTargets.length
+      }
     }
 
-    return NextResponse.json({ entryId: header.id, itemCount: plRows.length, stockUpdated: linkedItemIds.length })
+    return NextResponse.json({
+      entryId: header.id, itemCount: plRows.length,
+      stockUpdated: linkedItemIds.length, menuDisplayUpdated,
+    })
   }
 
   // 旧経路: 単一費用科目

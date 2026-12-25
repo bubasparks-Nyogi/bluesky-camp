@@ -2,6 +2,7 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import RecipeEditor from './RecipeEditor'
+import MenuProposalPanel from './MenuProposalPanel'
 
 interface Item {
   id: string; name: string; category: string; unit: string
@@ -104,6 +105,10 @@ export default function ItemManager({ initialItems, dishCost, componentsByDish }
 
   return (
     <div className="space-y-6">
+      <MenuProposalPanel onApproved={item => {
+        setItems(list => [...list, item as Item])
+        router.refresh()
+      }} />
       <div className="bg-white border border-warm-100 rounded-xl p-4">
         <h2 className="font-bold text-warm-700 mb-3">品目を追加</h2>
         {error && <p className="text-red-500 text-sm mb-2">{error}</p>}
